@@ -5,7 +5,7 @@ description: 当用户希望生成 AI 早报、运行晨报链路、查看今日
 
 # Morning Newspaper Assistant Skill
 
-当用户希望运行中文 AI 晨报助手链路、生成 `top10_publishable.json`、输出静态页面、启动 8510 固定链接，或者排查邮箱提醒与成稿稳定性时，使用本 Skill。
+当用户希望运行中文 AI 晨报助手链路、生成 `top10_publishable.json`、输出静态页面、发布看板固定链接，或者排查邮箱提醒与成稿稳定性时，使用本 Skill。
 
 ## 项目依赖
 
@@ -26,7 +26,7 @@ description: 当用户希望生成 AI 早报、运行晨报链路、查看今日
 
 1. `runtime/top10_publishable.json` 稳定为 **10 条**
 2. `runtime/dashboard.html` 稳定可生成
-3. 8510 固定链接稳定可用
+3. 看板固定链接稳定可用（`https://xagent.cc/dashboard.html`）
 4. 右侧”今日待办提醒”优先读取真实邮箱结果，而不是占位 JSON
 5. 如果 IMAP 连通但收不到新邮件，自动继续走 **POP3 fallback**
 
@@ -107,15 +107,22 @@ python3 scripts/check_runtime_status.py
 python3 scripts/run_daily_pipeline.py --rebuild-dashboard-only
 ```
 
-### C. 8510 固定链接服务
+### C. 看板发布（投递前原子发布到 nginx 可见目录）
 
 ```bash
-./scripts/serve_dashboard_8510.sh
+/usr/local/sbin/morning-newspaper-publish.sh          # 发布
+/usr/local/sbin/morning-newspaper-publish.sh --dry-run  # 预演
 ```
 
-这个脚本会：
-- 停掉已有的 8510 服务实例
-- 在 `runtime/` 目录下启动 `python3 -m http.server 8510 --bind 0.0.0.0`
+机制：`runtime/dashboard.html` 生成后留在 runtime/ 不对外；投递脚本
+（07:58 回执 / 08:20 摘要）在**投递前**调用本脚本，把页面原子复制到
+`/var/www/newspaper-publish/dashboard.html`，nginx 只暴露
+`https://xagent.cc/dashboard.html` 这一个路径。
+
+> 2026-12-10 变更：原 8510 服务用 `http.server --bind 0.0.0.0` 直接 serve
+> runtime/ 全目录，34 个中间产物（含未发布全文）公网明文可读，已停用。
+
+生成任务本身**不要**发布（会让内容早于群消息公布）。
 
 ## 人工或模型回填点
 
@@ -163,7 +170,7 @@ IMAP_PASS=your_imap_authorization_code
 ## 页面输出
 
 - 静态页面：`runtime/dashboard.html`
-- 固定分享链接：`http://<服务器IP>:8510/dashboard.html`
+- 固定分享链接：`https://xagent.cc/dashboard.html`
 - Streamlit 看板入口：`scripts/dashboard_app.py`
 
 ## 回复要求
@@ -172,6 +179,6 @@ IMAP_PASS=your_imap_authorization_code
 
 - 当前链路完成到了哪一步
 - `runtime/dashboard.html` 是否已更新
-- 8510 页面服务是否正常
+- 看板是否已发布到 nginx 可见目录（`/var/www/newspaper-publish/dashboard.html`）
 - 采集总数、候选池数量、成稿数量、Top10 数量、邮箱提醒数量、异常来源数量
 - 如果缺少模型回填文件，明确指出缺的是哪一个

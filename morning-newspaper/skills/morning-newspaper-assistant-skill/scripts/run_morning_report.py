@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 DEFAULT_PROJECT_ROOT = "~/projects/agentic-ai/morning-newspaper"
 SYSTEMD_UNIT = "morning-newspaper-dashboard.service"
-DASHBOARD_URL = "http://127.0.0.1:8510/dashboard.html"
+DASHBOARD_URL = "https://xagent.cc/dashboard.html"
 
 
 def parse_args() -> argparse.Namespace:
@@ -191,19 +191,29 @@ def _maybe_launch_dashboard(root: Path) -> Dict[str, Any]:
 
 
 def _maybe_launch_dashboard_systemd() -> Dict[str, Any]:
-    """非 Windows：静态页由 systemd 托管（morning-newspaper-dashboard.service）。"""
-    if shutil.which("systemctl") is None:
-        return {"status": "missing", "message": "systemctl 不可用。", "url": ""}
-    if subprocess.run(["systemctl", "cat", SYSTEMD_UNIT], capture_output=True).returncode != 0:
-        return {"status": "missing", "message": f"{SYSTEMD_UNIT} 未安装。", "url": ""}
-    active = subprocess.run(["systemctl", "is-active", "--quiet", SYSTEMD_UNIT]).returncode == 0
-    if not active:
-        subprocess.run(["systemctl", "start", SYSTEMD_UNIT], capture_output=True, check=False)
-        time.sleep(1)
-        active = subprocess.run(["systemctl", "is-active", "--quiet", SYSTEMD_UNIT]).returncode == 0
-    if not active:
-        return {"status": "error", "message": f"{SYSTEMD_UNIT} 启动失败。", "url": ""}
-    return {"status": "ok", "message": f"{SYSTEMD_UNIT} 运行中。", "url": DASHBOARD_URL}
+    """静态页发布机制（2026-12-10 改造）。
+
+    原实现在这里 start morning-newspaper-dashboard.service —— 该服务用
+    `python3 -m http.server --bind 0.0.0.0` 直接 serve runtime/ 全目录，
+    34 个中间产物（含未发布的早报全文）全部公网明文可读。
+
+    现改为：8510 服务已停用；页面由 morning-newspaper-publish.sh 在
+    **投递前**原子发布到 nginx 可见目录 /var/www/newspaper-publish，
+    公网只暴露 /dashboard.html。此处只做状态汇报，不启动任何监听服务。
+    """
+    publish_dir = Path("/var/www/newspaper-publish")
+    target = publish_dir / "dashboard.html"
+    if target.exists():
+        return {
+            "status": "ok",
+            "message": f"看板已发布到 {publish_dir}（由投递前 publish 步骤维护）。",
+            "url": DASHBOARD_URL,
+        }
+    return {
+        "status": "pending",
+        "message": "看板将在投递前由 morning-newspaper-publish.sh 发布到 nginx 可见目录。",
+        "url": DASHBOARD_URL,
+    }
 
 
 def _json_count(path: Path) -> int:
